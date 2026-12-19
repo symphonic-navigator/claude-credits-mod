@@ -33,7 +33,12 @@ claude plugin install credits --marketplace symphonic-navigator/claude-credits-m
 
 In the desktop app: click **+** next to the prompt box → **Plugins** → **Add marketplace** with `symphonic-navigator/claude-credits-mod` → **Add plugin**.
 
-The repository is private, so the machine needs a git credential for github.com (an SSH key, or `gh auth login` followed by `gh auth setup-git`); the install does not prompt for one.
+For a Claude Code cloud environment, add these lines to its setup script so every new session has the mod:
+
+```
+claude plugin marketplace add symphonic-navigator/claude-credits-mod || true
+claude plugin install credits@claude-credits-mod || true
+```
 
 ## Update
 
