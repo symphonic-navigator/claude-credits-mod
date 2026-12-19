@@ -1,0 +1,1 @@
+{ "name": "credits", "version": "0.1.0", "description": "Shows remaining Higgsfield credits and ElevenLabs characters in a pane and the status line", "license": "GPL-3.0-or-later", "types": "./types/index.d.ts" }

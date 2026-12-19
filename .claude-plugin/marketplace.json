@@ -1,0 +1,6 @@
+{
+  "name": "claude-credits-mod",
+  "description": "Claude Code mod showing remaining Higgsfield credits and ElevenLabs characters",
+  "owner": { "name": "Tidesson Communications" },
+  "plugins": [{ "name": "credits", "source": "./" }]
+}
