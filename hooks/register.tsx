@@ -5,7 +5,16 @@ import type { Credits, ElevenLabs, Higgsfield } from '../types'
 
 const PANE = 'credits'
 const TITLE = 'Credits'
-const REFRESH_MS = 10 * 60 * 1000
+// Auto-refresh choices, in minutes; kept across sessions in $.store.
+export const INTERVALS = [5, 15, 60] as const
+export const DEFAULT_INTERVAL = 15
+const INTERVAL_KEY = 'intervalMin'
+export const intervalLabel = (min: number) => (min >= 60 ? `${min / 60} h` : `${min} min`)
+export const parseInterval = (raw: unknown): number | undefined => {
+  const text = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '')
+  const n = text === '1h' || text === '60min' ? 60 : Number(text.replace(/min$|m$/, ''))
+  return (INTERVALS as readonly number[]).includes(n) ? n : undefined
+}
 
 // The connectors as the session names them; the tool-name spelling is accepted.
 const HIGGSFIELD = ['Higgsfield', 'claude.ai Higgsfield']
@@ -18,6 +27,8 @@ const snapshot = atom({ plugin: 'credits', key: 'snapshot' } as const, {
   errors: {},
   isLoading: false,
 } as Credits, { shape: 'credits-1' })
+
+const interval = atom({ plugin: 'credits', key: 'intervalMin' } as const, DEFAULT_INTERVAL)
 
 type $Any = EngineInterface
 
@@ -107,19 +118,40 @@ function refresh($: $Any): Promise<void> {
   return inFlight
 }
 
+let timer: { cancel: () => void } | undefined
+
+async function schedule($: $Any, min: number): Promise<void> {
+  timer?.cancel()
+  timer = $.clock.every(min * 60 * 1000, () => void refresh($))
+  await update($, interval, () => min)
+}
+
+async function setInterval_($: $Any, min: number): Promise<void> {
+  await $.store.set(INTERVAL_KEY, min)
+  await schedule($, min)
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'credits',
-      description: 'Show remaining Higgsfield credits and ElevenLabs characters',
+      description: 'Show remaining credits; /credits 5|15|1h sets the auto-refresh interval',
     })
     void $.ui.open({ id: PANE, title: TITLE })
     void refresh($)
-    $.clock.every(REFRESH_MS, () => void refresh($))
+    const stored = parseInterval(await $.store.get(INTERVAL_KEY))
+    await schedule($, stored ?? DEFAULT_INTERVAL)
     return next(e)
   })
 
-  on('command.run', { command: 'credits' }, async $ => {
+  on('command.run', { command: 'credits' }, async ($, e) => {
+    const arg = e.args.trim()
+    if (arg) {
+      const min = parseInterval(arg)
+      if (!min) return { text: `Unknown interval "${arg}". Use 5, 15 or 1h.` }
+      await setInterval_($, min)
+      return { text: `Credits auto-refresh: every ${intervalLabel(min)}.` }
+    }
     await $.ui.open({ id: PANE, title: TITLE })
     await refresh($)
     const c = await read($, snapshot)
@@ -133,8 +165,9 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Select } = $.ui.resolve(e)
     const c = await read($, snapshot)
+    const every = await read($, interval)
     const terminal = e.surface === 'terminal'
     const track = terminal ? 'userMessageBackground' : 'promptBorder'
     const barHeight = terminal ? 1 : 0.3
@@ -191,6 +224,16 @@ export const register: Register = on => {
             {c.isLoading ? 'Refreshing…' : c.updatedAt ? `Updated ${time(c.updatedAt)}` : ''}
           </Text>
           <Box flexGrow={1} />
+          <Select
+            key="interval"
+            label="Auto-refresh"
+            options={INTERVALS.map(m => ({ value: String(m), label: `Every ${intervalLabel(m)}` }))}
+            value={String(every)}
+            onSelect={v => {
+              const min = parseInterval(v)
+              if (min) void setInterval_($, min)
+            }}
+          />
           <Button key="refresh" hotkey="r" onPress={() => void refresh($)}>Refresh</Button>
         </Box>
       </Box>

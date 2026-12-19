@@ -71,3 +71,40 @@ test('a missing connector shows as unavailable', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /Unavailable/ }))?.text).toMatch(/^Unavailable: /)
   await ui.unmount()
 })
+
+test('the auto-refresh interval defaults to 15 min and can be switched', async ($, on) => {
+  const stored: Record<string, unknown> = {}
+  const timers: number[] = []
+  on('command.register', () => ({ value: { command: 'credits' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.status', () => ({ value: undefined }))
+  on('mcp.call', () => ({ value: json(HF) }))
+  on('store.get', (_, e) => ({ value: stored[e.key] }))
+  on('store.set', (_, e) => {
+    stored[e.key] = e.value
+    return { value: undefined }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('clock.every', (_, e) => {
+    timers.push(e.ms)
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(timers.at(-1)).toBe(15 * 60 * 1000)
+
+  const out = await $.command.run({ ...RUN, args: '1h' })
+  expect(out.text).toBe('Credits auto-refresh: every 1 h.')
+  expect(stored.intervalMin).toBe(60)
+  expect(timers.at(-1)).toBe(60 * 60 * 1000)
+
+  const bad = await $.command.run({ ...RUN, args: '7' })
+  expect(bad.text).toBe('Unknown interval "7". Use 5, 15 or 1h.')
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.select({ key: 'interval', value: '5' })
+  expect(stored.intervalMin).toBe(5)
+  expect(timers.at(-1)).toBe(5 * 60 * 1000)
+  await ui.unmount()
+})

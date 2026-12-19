@@ -22,6 +22,6 @@ export type Credits = {
 
 declare module 'claude-code' {
   interface PluginState {
-    credits: { snapshot: Shaped<Credits> }
+    credits: { snapshot: Shaped<Credits>; intervalMin: number }
   }
 }
